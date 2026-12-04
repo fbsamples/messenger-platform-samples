@@ -12,9 +12,9 @@
  *
  * To run this code, you must do the following:
  *
- * 1. Deploy this code to a server running Node.js
- * 2. Run `yarn install`
- * 3. Add your VERIFY_TOKEN and PAGE_ACCESS_TOKEN to your environment vars
+ * 1. Deploy this code to a server running Node.js 22 or newer
+ * 2. Run `npm install`
+ * 3. Set VERIFY_TOKEN, PAGE_ACCESS_TOKEN, and APP_SECRET in the environment
  */
 
 'use strict';
@@ -24,8 +24,8 @@ require('dotenv').config();
 
 // Imports dependencies and set up http server
 const
-  request = require('request'),
   express = require('express'),
+  { sendMessage } = require('./send-api'),
   { verifyRequestSignature } = require('../utils/webhook-signature'),
   { urlencoded, json } = require('body-parser'),
   app = express();
@@ -169,32 +169,13 @@ function handlePostback(senderPsid, receivedPostback) {
 }
 
 // Sends response messages via the Send API
-function callSendAPI(senderPsid, response) {
-
-  // The page access token we have generated in your app settings
-  const PAGE_ACCESS_TOKEN = process.env.PAGE_ACCESS_TOKEN;
-
-  // Construct the message body
-  let requestBody = {
-    'recipient': {
-      'id': senderPsid
-    },
-    'message': response
-  };
-
-  // Send the HTTP request to the Messenger Platform
-  request({
-    'uri': 'https://graph.facebook.com/v2.6/me/messages',
-    'qs': { 'access_token': PAGE_ACCESS_TOKEN },
-    'method': 'POST',
-    'json': requestBody
-  }, (err, _res, _body) => {
-    if (!err) {
-      console.log('Message sent!');
-    } else {
-      console.error('Unable to send message:' + err);
-    }
-  });
+async function callSendAPI(senderPsid, response) {
+  try {
+    await sendMessage(senderPsid, response, process.env.PAGE_ACCESS_TOKEN);
+    console.log('Message sent!');
+  } catch (err) {
+    console.error('Unable to send message:', err.message);
+  }
 }
 
 // listen for requests :)
