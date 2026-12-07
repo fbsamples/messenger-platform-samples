@@ -114,12 +114,16 @@ function handleMessage(senderPsid, receivedMessage) {
     // Create the payload for a basic text message, which
     // will be added to the body of your request to the Send API
     response = {
-      'text': `You sent the message: '${receivedMessage.text}'. Now send me an attachment!`
+      'text': `You sent the message: '${receivedMessage.text}'. Now send me an image!`
     };
   } else if (receivedMessage.attachments) {
+    const attachment = receivedMessage.attachments[0];
+    const attachmentUrl = attachment?.payload?.url;
+    if (attachment?.type !== 'image' || !attachmentUrl) {
+      callSendAPI(senderPsid, { text: 'Please send me an image.' });
+      return;
+    }
 
-    // Get the URL of the message attachment
-    let attachmentUrl = receivedMessage.attachments[0].payload.url;
     response = {
       'attachment': {
         'type': 'template',
