@@ -62,14 +62,21 @@ if (!(APP_SECRET && VALIDATION_TOKEN && PAGE_ACCESS_TOKEN && SERVER_URL)) {
  *
  */
 app.get('/webhook', function(req, res) {
-  if (req.query['hub.mode'] === 'subscribe' &&
-      req.query['hub.verify_token'] === VALIDATION_TOKEN) {
-    console.log("Validating webhook");
-    res.status(200).send(req.query['hub.challenge']);
-  } else {
+  const mode = req.query['hub.mode'];
+  const token = req.query['hub.verify_token'];
+  const challenge = req.query['hub.challenge'];
+
+  if (mode !== 'subscribe' || typeof token !== 'string' || !token ||
+      typeof challenge !== 'string' || !challenge) {
+    return res.sendStatus(400);
+  }
+  if (!VALIDATION_TOKEN || token !== VALIDATION_TOKEN) {
     console.error("Failed validation. Make sure the validation tokens match.");
-    res.sendStatus(403);          
-  }  
+    return res.sendStatus(403);
+  }
+
+  console.log("Validating webhook");
+  res.status(200).type('text/plain').set('X-Content-Type-Options', 'nosniff').send(challenge);
 });
 
 

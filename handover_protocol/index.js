@@ -23,9 +23,19 @@ app.use(bodyParser.json());
 
 // webhook verification
 app.get('/webhook', (req, res) => {
-  if (req.query['hub.verify_token'] === env.VERIFY_TOKEN) {
-    res.send(req.query['hub.challenge']);
+  const mode = req.query['hub.mode'];
+  const token = req.query['hub.verify_token'];
+  const challenge = req.query['hub.challenge'];
+
+  if (mode !== 'subscribe' || typeof token !== 'string' || !token ||
+      typeof challenge !== 'string' || !challenge) {
+    return res.sendStatus(400);
   }
+  if (!env.VERIFY_TOKEN || token !== env.VERIFY_TOKEN) {
+    return res.sendStatus(403);
+  }
+
+  res.status(200).type('text/plain').set('X-Content-Type-Options', 'nosniff').send(challenge);
 });
 
 // webhook

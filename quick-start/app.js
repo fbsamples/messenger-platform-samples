@@ -43,30 +43,21 @@ app.get('/', function (_req, res) {
 
 // Adds support for GET requests to our webhook
 app.get('/webhook', (req, res) => {
+  const verifyToken = process.env.VERIFY_TOKEN;
+  const mode = req.query['hub.mode'];
+  const token = req.query['hub.verify_token'];
+  const challenge = req.query['hub.challenge'];
 
-  // Your verify token. Should be a random string.
-  const VERIFY_TOKEN = process.env.VERIFY_TOKEN;
-
-  // Parse the query params
-  let mode = req.query['hub.mode'];
-  let token = req.query['hub.verify_token'];
-  let challenge = req.query['hub.challenge'];
-
-  // Checks if a token and mode is in the query string of the request
-  if (mode && token) {
-
-    // Checks the mode and token sent is correct
-    if (mode === 'subscribe' && token === VERIFY_TOKEN) {
-
-      // Responds with the challenge token from the request
-      console.log('WEBHOOK_VERIFIED');
-      res.status(200).send(challenge);
-
-    } else {
-      // Responds with '403 Forbidden' if verify tokens do not match
-      res.sendStatus(403);
-    }
+  if (mode !== 'subscribe' || typeof token !== 'string' || !token ||
+      typeof challenge !== 'string' || !challenge) {
+    return res.sendStatus(400);
   }
+  if (!verifyToken || token !== verifyToken) {
+    return res.sendStatus(403);
+  }
+
+  console.log('WEBHOOK_VERIFIED');
+  res.status(200).type('text/plain').set('X-Content-Type-Options', 'nosniff').send(challenge);
 });
 
 // Creates the endpoint for your webhook

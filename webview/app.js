@@ -116,29 +116,21 @@ app.post('/webhook', (req, res) => {
 
 // Accepts GET requests at the /webhook endpoint
 app.get('/webhook', (req, res) => {
+    const verifyToken = process.env.TOKEN;
+    const mode = req.query['hub.mode'];
+    const token = req.query['hub.verify_token'];
+    const challenge = req.query['hub.challenge'];
 
-    const VERIFY_TOKEN = process.env.TOKEN;
-
-    // Parse params from the webhook verification request
-    let mode = req.query['hub.mode'];
-    let token = req.query['hub.verify_token'];
-    let challenge = req.query['hub.challenge'];
-
-    // Check if a token and mode were sent
-    if (mode && token) {
-
-        // Check the mode and token sent are correct
-        if (mode === 'subscribe' && token === VERIFY_TOKEN) {
-
-            // Respond with 200 OK and challenge token from the request
-            console.log('WEBHOOK_VERIFIED');
-            res.status(200).send(challenge);
-
-        } else {
-            // Responds with '403 Forbidden' if verify tokens do not match
-            res.sendStatus(403);
-        }
+    if (mode !== 'subscribe' || typeof token !== 'string' || !token ||
+        typeof challenge !== 'string' || !challenge) {
+        return res.sendStatus(400);
     }
+    if (!verifyToken || token !== verifyToken) {
+        return res.sendStatus(403);
+    }
+
+    console.log('WEBHOOK_VERIFIED');
+    res.status(200).type('text/plain').set('X-Content-Type-Options', 'nosniff').send(challenge);
 });
 
 

@@ -185,41 +185,72 @@ class WebhookAppSecurityTest(unittest.TestCase):
     # ------------------------------------------------------------------
 
     def test_webhook_verification_correct_token(self) -> None:
-        """Verify that webhook verification succeeds with correct token."""
-        response = self.client.get(
-            "/webhook",
-            query_string={
-                "hub.mode": "subscribe",
-                "hub.verify_token": "test_verify_token_12345",
-                "hub.challenge": "challenge_123",
-            },
-        )
+        challenge = "Challenge + café & 007"
+        with patch("builtins.print") as log:
+            response = self.client.get(
+                "/webhook",
+                query_string={
+                    "hub.mode": "subscribe",
+                    "hub.verify_token": "test_verify_token_12345",
+                    "hub.challenge": challenge,
+                },
+            )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data.decode(), "challenge_123")
+        self.assertEqual(response.data, challenge.encode("utf-8"))
+        self.assertEqual(response.content_type, "text/plain; charset=utf-8")
+        self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+        log.assert_called_once_with("WEBHOOK_VERIFIED")
 
     def test_webhook_verification_wrong_token(self) -> None:
-        """Verify that webhook verification fails with wrong token."""
-        response = self.client.get(
-            "/webhook",
-            query_string={
-                "hub.mode": "subscribe",
-                "hub.verify_token": "WRONG_TOKEN",
-                "hub.challenge": "challenge_123",
-            },
-        )
+        with patch("builtins.print") as log:
+            response = self.client.get(
+                "/webhook",
+                query_string={
+                    "hub.mode": "subscribe",
+                    "hub.verify_token": "WRONG_TOKEN",
+                    "hub.challenge": "challenge_123",
+                },
+            )
         self.assertEqual(response.status_code, 403)
+        self.assertNotIn(b"challenge_123", response.data)
+        log.assert_not_called()
 
-    def test_webhook_verification_missing_token(self) -> None:
-        """Verify that missing token does not cause verification to succeed."""
-        response = self.client.get(
-            "/webhook",
-            query_string={
-                "hub.mode": "subscribe",
-                "hub.challenge": "challenge_123",
-            },
-        )
-        # Without verify_token, should not return 200 with challenge
-        self.assertNotEqual(response.data.decode(), "challenge_123")
+    def test_webhook_verification_malformed_parameters(self) -> None:
+        valid_query = {
+            "hub.mode": "subscribe",
+            "hub.verify_token": "test_verify_token_12345",
+            "hub.challenge": "challenge_123",
+        }
+        for name, value in valid_query.items():
+            other_params = [
+                (key, val) for key, val in valid_query.items() if key != name
+            ]
+            invalid_values = [[], [""], [value, value]]
+            if name == "hub.mode":
+                invalid_values.append(["unsubscribe"])
+            for values in invalid_values:
+                with self.subTest(parameter=name, values=values):
+                    with patch("builtins.print") as log:
+                        response = self.client.get(
+                            "/webhook",
+                            query_string=other_params + [(name, val) for val in values],
+                        )
+                    self.assertEqual(response.status_code, 400)
+                    self.assertNotIn(b"challenge_123", response.data)
+                    log.assert_not_called()
+
+    def test_webhook_verification_disabled_without_configured_token(self) -> None:
+        with patch.object(self.app_module, "TOKEN", ""):
+            response = self.client.get(
+                "/webhook",
+                query_string={
+                    "hub.mode": "subscribe",
+                    "hub.verify_token": "test_verify_token_12345",
+                    "hub.challenge": "challenge_123",
+                },
+            )
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn(b"challenge_123", response.data)
 
     # ------------------------------------------------------------------
     # POST body validation edge cases

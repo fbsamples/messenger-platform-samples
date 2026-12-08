@@ -12,7 +12,7 @@ import json
 import os
 
 import requests
-from flask import Flask, request
+from flask import Flask, request, Response
 
 app = Flask(__name__)
 TOKEN = os.environ.get("VERIFY_TOKEN", "")
@@ -20,17 +20,33 @@ PAGE_ACCESS_TOKEN = os.environ.get("PAGE_ACCESS_TOKEN", "")
 APP_SECRET = os.environ.get("APP_SECRET", "")
 
 
+def verify_webhook() -> Response | tuple[str, int]:
+    modes = request.args.getlist("hub.mode")
+    tokens = request.args.getlist("hub.verify_token")
+    challenges = request.args.getlist("hub.challenge")
+    if (
+        modes != ["subscribe"]
+        or len(tokens) != 1
+        or not tokens[0]
+        or len(challenges) != 1
+        or not challenges[0]
+    ):
+        return "INVALID REQUEST", 400
+    if not TOKEN or tokens[0] != TOKEN:
+        return "Verification token mismatch", 403
+
+    print("WEBHOOK_VERIFIED")
+    return Response(
+        challenges[0],
+        mimetype="text/plain",
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
+
+
 @app.route("/webhook", methods=["GET", "POST"])
-def webhook() -> tuple[str, int]:
-    # Webhook verification
+def webhook() -> Response | tuple[str, int]:
     if request.method == "GET":
-        if request.args.get("hub.mode") == "subscribe" and request.args.get(
-            "hub.challenge"
-        ):
-            if not request.args.get("hub.verify_token") == TOKEN:
-                return "Verification token mismatch", 403
-            print("WEBHOOK_VERIFIED")
-            return request.args["hub.challenge"], 200
+        return verify_webhook()
     elif request.method == "POST":
         # Validate payload
         signature_header = request.headers.get("X-Hub-Signature-256")
